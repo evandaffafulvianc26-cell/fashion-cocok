@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cocok Ga?</title>
+<style>
+:root{--bg:#f6f1fb;--ink:#241636;--main:#6b2fb3;--on:#fff;--ya:#1b7a4a;--no:#b3302a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#181022;--ink:#f3ecfb;--main:#c49bff;--on:#181022;--ya:#69d69c;--no:#ff8a82;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main{max-width:32rem;margin:auto;padding:1.25rem}
+.kotak{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin:1rem 0;text-align:center}
+.kotak input{position:absolute;opacity:0;width:1px;height:1px}
+input:focus-visible+label{outline:3px solid var(--ink)}
+label,button{display:block;width:100%;font:inherit;font-weight:700;background:var(--main);color:var(--on);border:0;border-radius:2rem;padding:.6rem;cursor:pointer}
+button:disabled{opacity:.5}
+img{width:100%;height:9rem;object-fit:contain;margin-top:.5rem}
+[hidden]{display:none}
+#vonis{font-size:2.4rem;font-weight:800;color:var(--ya)}
+#vonis.no{color:var(--no)}
+</style>
+</head>
+<body>
+<main>
+<h1>Cocok Ga?</h1>
+<p>Foto satu barang per kotak, di latar polos dan terang. Penilaian dari warna saja. Foto tidak dikirim ke mana pun.</p>
+<div class="kotak" id="kotak"></div>
+<button id="nilai" disabled>Cocokkan</button>
+<div aria-live="polite"><div id="vonis"></div><p id="alasan"></p><p id="saran"></p></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const nama=['Atasan','Bawahan','Sepatu'],data=[null,null,null];
+
+function warnaUtama(img){
+  const c=document.createElement('canvas'),n=60;
+  c.width=c.height=n;
+  const x=c.getContext('2d');
+  x.drawImage(img,0,0,n,n);
+  const d=x.getImageData(0,0,n,n).data;
+  const px=(i,j)=>[d[(j*n+i)*4],d[(j*n+i)*4+1],d[(j*n+i)*4+2]];
+  const latar=[px(1,1),px(n-2,1),px(1,n-2),px(n-2,n-2)];
+  const kumpul=lewatiLatar=>{
+    const bin={};
+    for(let j=12;j<48;j++)for(let i=12;i<48;i++){
+      const p=px(i,j);
+      if(lewatiLatar&&latar.some(l=>Math.hypot(p[0]-l[0],p[1]-l[1],p[2]-l[2])<35))continue;
+      const k=p.map(v=>v>>6).join();
+      (bin[k]=bin[k]||[]).push(p);
+    }
+    return Object.values(bin).sort((a,b)=>b.length-a.length)[0];
+  };
+  let b=kumpul(true);
+  if(!b||b.length<60)b=kumpul(false);
+  return[0,1,2].map(t=>b.reduce((s,p)=>s+p[t],0)/b.length);
+}
+
+function sifat([r,g,b]){
+  r/=255;g/=255;b/=255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,l=(max+min)/2;
+  const s=d?d/(1-Math.abs(2*l-1)):0;
+  let h=0;
+  if(d)h=60*(max===r?((g-b)/d+6)%6:max===g?(b-r)/d+2:(r-g)/d+4);
+  let nm,netral=true;
+  if(l<.18)nm='hitam';
+  else if(l>.85)nm='putih';
+  else if(d<.12)nm='abu-abu';
+  else if(h>=200&&h<=250&&(l<.35||s<.55))nm=l<.35?'navy':'biru denim';
+  else if(h>=20&&h<=50&&(s<.55||l>.7))nm=l>.55?'krem':'cokelat';
+  else{
+    netral=false;
+    nm=h<15||h>=345?'merah':h<45?'oranye':h<70?'kuning':h<165?'hijau':h<250?'biru':h<290?'ungu':'pink';
+  }
+  return{h,netral,nm};
+}
+
+const serasi=(a,b)=>{
+  if(a.netral||b.netral)return true;
+  let beda=Math.abs(a.h-b.h);
+  beda=Math.min(beda,360-beda);
+  return beda<=35||beda>=150;
+};
+
+nama.forEach((n,i)=>{
+  const k=document.createElement('div');
+  k.innerHTML=`<input type="file" id="f${i}" accept="image/*"><label for="f${i}">${n}</label><img alt="Foto ${n}" hidden>`;
+  k.querySelector('input').onchange=e=>{
+    const f=e.target.files[0];
+    if(!f)return;
+    const img=k.querySelector('img');
+    data[i]=null;
+    $('nilai').disabled=true;
+    $('vonis').textContent=$('alasan').textContent=$('saran').textContent='';
+    img.onload=()=>{
+      img.hidden=false;
+      data[i]=sifat(warnaUtama(img));
+      $('nilai').disabled=!data.every(Boolean);
+    };
+    img.onerror=()=>{img.hidden=true;$('alasan').textContent='Foto tidak bisa dibuka. Coba JPG atau PNG.'};
+    URL.revokeObjectURL(img.src);
+    img.src=URL.createObjectURL(f);
+  };
+  $('kotak').append(k);
+});
+
+$('nilai').onclick=()=>{
+  let salah=null;
+  for(const[i,j]of[[0,1],[0,2],[1,2]])
+    if(!salah&&!serasi(data[i],data[j]))salah=[i,j];
+  $('vonis').textContent=salah?'GA COCOK':'COCOK';
+  $('vonis').className=salah?'no':'';
+  const daftar=nama.map((n,i)=>n.toLowerCase()+' '+data[i].nm).join(', ');
+  if(salah){
+    const[i,j]=salah;
+    $('alasan').textContent=`Alasan: ${nama[i].toLowerCase()} ${data[i].nm} dan ${nama[j].toLowerCase()} ${data[j].nm} saling bertabrakan.`;
+    $('saran').textContent=`Saran: ganti ${nama[j].toLowerCase()} dengan warna putih, hitam, abu-abu, atau krem.`;
+  }else{
+    const netral=data.filter(d=>d.netral).length;
+    $('alasan').textContent=`Alasan: ${daftar}. `+(netral>1?'Warna netralnya bikin gampang menyatu.':'Warnanya masih serasi.');
+    $('saran').textContent=netral===3?'Saran: tambah satu aksen berwarna, misalnya tas atau topi, biar tidak datar.':'Saran: aksesori pilih warna netral biar tidak terlalu ramai.';
+  }
+};
+</script>
+</body>
+</html>
